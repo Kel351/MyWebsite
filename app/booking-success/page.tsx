@@ -1,53 +1,54 @@
 'use client';
 
 import { Suspense } from 'react';
-import { useSearchParams, useRouter } from 'next/navigation';
-import { CheckCircle2, Home, Car } from 'lucide-react';
-
-export const dynamic = 'force-dynamic';
+import { useSearchParams } from 'next/navigation';
 
 function BookingSuccessContent() {
   const searchParams = useSearchParams();
-  const router = useRouter();
-  const ref = searchParams.get('ref');
+  const reference = searchParams.get('ref') || 'N/A';
 
   return (
-    <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center p-4">
-      <div className="max-w-md w-full bg-slate-900 border border-slate-800 rounded-2xl p-6 text-center space-y-6">
-        <div className="flex justify-center">
-          <div className="h-20 w-20 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex items-center justify-center text-emerald-500">
-            <CheckCircle2 size={44} />
-          </div>
+    <div className="min-h-screen bg-slate-950 text-slate-100 flex items-center justify-center p-4">
+      <div className="relative w-full max-w-md bg-slate-900 border border-white/10 rounded-3xl p-8 shadow-2xl text-center space-y-6">
+        
+        {/* Success Icon */}
+        <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 shadow-lg shadow-emerald-500/10">
+          <svg className="w-8 h-8" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+            <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
+          </svg>
         </div>
 
+        {/* Success Text */}
         <div className="space-y-2">
-          <h1 className="text-2xl font-bold">Booking Requested!</h1>
-          <p className="text-slate-400 text-sm">
+          <h1 className="text-2xl font-black tracking-tight text-white">Booking Requested!</h1>
+          <p className="text-xs text-slate-400 leading-relaxed">
             Thank you for choosing us. We have received your booking details and will confirm shortly.
           </p>
-          {ref && (
-            <p className="text-xs text-slate-500 pt-2 font-mono">
-              Reference: <span className="text-emerald-400">{ref}</span>
-            </p>
-          )}
         </div>
 
-        <div className="pt-4 border-t border-slate-800 flex gap-3">
-          <button
-            onClick={() => router.push('/')}
-            className="flex-1 bg-slate-800 hover:bg-slate-700 text-white font-medium py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition"
-          >
-            <Home size={18} />
-            Home
-          </button>
-          <button
-            onClick={() => router.push('/')}
-            className="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-medium py-2.5 px-4 rounded-xl flex items-center justify-center gap-2 transition"
-          >
-            <Car size={18} />
-            Browse Cars
-          </button>
+        {/* Reference Number Box */}
+        <div className="py-2.5 px-4 rounded-xl bg-slate-950 border border-white/5 inline-block w-full">
+          <p className="text-[11px] text-slate-500 uppercase font-medium tracking-wider">REFERENCE CODE</p>
+          <p className="text-sm font-mono font-bold text-emerald-400">{reference}</p>
         </div>
+
+        {/* Action Buttons with Direct Anchors */}
+        <div className="grid grid-cols-2 gap-3 pt-2">
+          <a
+            href="/"
+            className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-slate-800 border border-white/10 text-xs font-semibold text-white hover:bg-slate-700 transition-all cursor-pointer"
+          >
+            🏠 Home
+          </a>
+
+          <a
+            href="/"
+            className="flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-emerald-400 text-slate-950 font-bold text-xs hover:bg-emerald-300 transition-all shadow-lg shadow-emerald-500/20 cursor-pointer"
+          >
+            🚘 Browse Cars
+          </a>
+        </div>
+
       </div>
     </div>
   );
@@ -55,13 +56,11 @@ function BookingSuccessContent() {
 
 export default function BookingSuccessPage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-950 text-white flex items-center justify-center">
-          <p className="text-slate-400">Loading booking details...</p>
-        </div>
-      }
-    >
+    <Suspense fallback={
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center">
+        <div className="h-10 w-10 animate-spin rounded-full border-4 border-emerald-500 border-t-transparent" />
+      </div>
+    }>
       <BookingSuccessContent />
     </Suspense>
   );

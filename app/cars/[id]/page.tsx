@@ -17,12 +17,16 @@ declare global {
   }
 }
 
+interface CarWithInventory extends Car {
+  total_available?: number;
+}
+
 export default function CarBookingPage() {
   const params = useParams();
   const router = useRouter();
   const carId = params.id as string;
 
-  const [car, setCar] = useState<Car | null>(null);
+  const [car, setCar] = useState<CarWithInventory | null>(null);
   const [loading, setLoading] = useState(true);
 
   // Form State
@@ -67,80 +71,100 @@ export default function CarBookingPage() {
   }
 
   const totalAmount = car.price_per_day * rentalDays;
-
-  // Phone number validation logic (strictly 10 digits)
-  const cleanPhone = phone.replace(/\D/g, ''); // Strip non-numeric characters
+  const cleanPhone = phone.replace(/\D/g, '');
   const isPhoneValid = cleanPhone.length === 10;
 
-  // Strict Form Validation
   const isFormValid = 
     fullName.trim().length > 0 && 
     email.trim().length > 0 && 
     email.includes('@') && 
     isPhoneValid;
 
-  const handlePaystackPayment = () => {
-    if (!isFormValid || !window.PaystackPop) return;
+  const handlePaystackPayment = (e: React.FormEvent) => {
+    e.preventDefault();
 
-    setIsProcessing(true);
+    if (!isFormValid || !car) return;
 
-    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
-    if (!publicKey) {
-      alert('Paystack Public Key is missing in environment variables!');
-      setIsProcessing(false);
+    if (typeof window === 'undefined' || !window.PaystackPop) {
+      alert('Paystack SDK failed to load. Please refresh the page.');
       return;
     }
 
-    const transactionRef = `LINKEDIN_${Math.floor(Math.random() * 1000000000 + 1)}`;
+    const publicKey = process.env.NEXT_PUBLIC_PAYSTACK_PUBLIC_KEY;
+    if (!publicKey) {
+      alert('Paystack Public Key is missing in your .env.local file!');
+      return;
+    }
 
-    const handler = window.PaystackPop.setup({
-      key: publicKey,
-      email: email,
-      amount: totalAmount * 100, // Amount in Pesewas (GH₵ 1 = 100 pesewas)
-      currency: 'GHS',
-      ref: transactionRef,
-      metadata: {
-        custom_fields: [
-          { display_name: 'Customer Name', variable_name: 'customer_name', value: fullName },
-          { display_name: 'Customer Phone', variable_name: 'customer_phone', value: cleanPhone },
-          { display_name: 'Car Booked', variable_name: 'car_name', value: `${car.brand} ${car.name}` },
-          { display_name: 'Rental Duration', variable_name: 'rental_days', value: `${rentalDays} Day(s)` }
-        ],
-        customer_name: fullName,
-        customer_phone: cleanPhone,
-        car_name: `${car.brand} ${car.name}`
-      },
-      // Triggered when payment succeeds inside Paystack popup
-      callback: function (response: { reference: string }) {
-        setIsProcessing(false);
+    setIsProcessing(true);
 
-        // 1. Fire SMS trigger in background (Non-blocking)
-        fetch('/api/send-sms', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            customerPhone: cleanPhone,
-            customerName: fullName,
-            carName: `${car.brand} ${car.name}`,
-            reference: response.reference,
-          }),
-        }).catch((err) => console.error('SMS trigger error:', err));
+    try {
+      const transactionRef = `LINKEDIN_${Math.floor(Math.random() * 1000000000 + 1)}`;
+      const carTitle = `${car.brand} ${car.name}`;
 
-        // 2. Immediately redirect back to your app's success page
-        router.push(`/booking-success?ref=${response.reference}`);
-      },
-      // Triggered if user closes or cancels the modal
-      onClose: function () {
-        setIsProcessing(false);
-      }
-    });
+      const handler = window.PaystackPop.setup({
+        key: publicKey,
+        email: email.trim(),
+        amount: Math.round(totalAmount * 100),
+        currency: 'GHS',
+        ref: transactionRef,
+        metadata: {
+          custom_fields: [
+            { display_name: 'Customer Name', variable_name: 'customer_name', value: fullName },
+            { display_name: 'Customer Phone', variable_name: 'customer_phone', value: cleanPhone },
+            { display_name: 'Car Booked', variable_name: 'car_name', value: carTitle },
+            { display_name: 'Rental Duration', variable_name: 'rental_days', value: `${rentalDays} Day(s)` }
+          ]
+        },
+        callback: function (response: { reference: string }) {
+          setIsProcessing(false);
 
-    handler.openIframe();
+          // 1. Decrement Inventory in Supabase using standard promises (.then)
+          const currentCount = car.total_available ?? 1;
+          const newCount = Math.max(0, currentCount - 1);
+
+          supabase
+            .from('cars')
+            .update({ total_available: newCount })
+            .eq('id', car.id)
+            .select()
+            .then(({ data, error }) => {
+              if (error) {
+                console.error('❌ Supabase Inventory Update Failed:', error.message);
+              } else {
+                console.log('✅ Inventory updated successfully:', data);
+              }
+            });
+
+          // 2. Trigger SMS Notification
+          fetch('/api/send-sms', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              customerPhone: cleanPhone,
+              customerName: fullName,
+              carName: carTitle,
+              reference: response.reference,
+            }),
+          }).catch((err) => console.error('SMS trigger error:', err));
+
+          // 3. Redirect to Success Page
+          router.push(`/booking-success?ref=${response.reference}`);
+        },
+        onClose: function () {
+          setIsProcessing(false);
+        }
+      });
+
+      handler.openIframe();
+    } catch (err) {
+      console.error('Paystack error:', err);
+      setIsProcessing(false);
+    }
   };
 
   return (
     <>
-      {/* Paystack Inline Script Load */}
       <Script src="https://js.paystack.co/v1/inline.js" strategy="lazyOnload" />
 
       <div className="min-h-screen bg-slate-950 text-slate-100 py-12 px-4 sm:px-6 lg:px-8">
@@ -155,7 +179,7 @@ export default function CarBookingPage() {
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
             
-            {/* Left Column: Car Summary */}
+            {/* Left Column: Car Details */}
             <div className="bg-slate-900 border border-white/10 rounded-3xl p-6 space-y-6">
               <div className="aspect-[16/10] rounded-2xl overflow-hidden bg-slate-950 border border-white/5">
                 <img src={car.image_url} alt={car.name} className="w-full h-full object-cover" />
@@ -202,8 +226,12 @@ export default function CarBookingPage() {
               </div>
             </div>
 
-            {/* Right Column: Customer Details Form */}
-            <div className="bg-slate-900 border border-white/10 rounded-3xl p-6 space-y-6 flex flex-col justify-between">
+            {/* Right Column: Customer Form wrapped in <form> tag */}
+            <form 
+              id="paymentForm"
+              onSubmit={handlePaystackPayment} 
+              className="bg-slate-900 border border-white/10 rounded-3xl p-6 space-y-6 flex flex-col justify-between"
+            >
               <div className="space-y-4">
                 <h2 className="text-xl font-bold text-white flex items-center gap-2">
                   <User size={20} className="text-violet-400" /> Customer Information
@@ -211,7 +239,7 @@ export default function CarBookingPage() {
                 <p className="text-xs text-slate-400">Please provide your contact details to proceed with instant reservation.</p>
 
                 <div className="space-y-4 pt-2">
-                  {/* Full Name Input */}
+                  {/* Name Input */}
                   <div className="space-y-1.5">
                     <label className="text-xs font-semibold text-slate-300">Full Name *</label>
                     <div className="relative">
@@ -243,7 +271,7 @@ export default function CarBookingPage() {
                     </div>
                   </div>
 
-                  {/* Phone Input with 10-Digit Validation */}
+                  {/* Phone Input */}
                   <div className="space-y-1.5">
                     <div className="flex justify-between items-center">
                       <label className="text-xs font-semibold text-slate-300">Telephone / MoMo Number *</label>
@@ -271,12 +299,11 @@ export default function CarBookingPage() {
                 </div>
               </div>
 
-              {/* Paystack Checkout Trigger */}
+              {/* Submit Button */}
               <div className="space-y-3 pt-6 border-t border-white/10">
                 <button
-                  type="button"
+                  type="submit"
                   disabled={!isFormValid || isProcessing}
-                  onClick={handlePaystackPayment}
                   className={`w-full py-3.5 rounded-xl text-sm font-bold flex items-center justify-center gap-2 transition-all ${
                     isFormValid && !isProcessing
                       ? 'bg-gradient-to-r from-violet-600 to-indigo-600 text-white hover:shadow-lg hover:shadow-violet-500/25 cursor-pointer'
@@ -287,7 +314,6 @@ export default function CarBookingPage() {
                   {isProcessing ? 'Initializing Payment...' : `Pay GH₵ ${totalAmount} Now`}
                 </button>
 
-                {/* Real-time Dynamic Guidance Message */}
                 {!isFormValid && (
                   <p className="text-[11px] text-amber-400 text-center">
                     {!fullName.trim() || !email.trim() || !email.includes('@')
@@ -304,7 +330,7 @@ export default function CarBookingPage() {
                 </div>
               </div>
 
-            </div>
+            </form>
 
           </div>
 

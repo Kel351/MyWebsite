@@ -6,9 +6,10 @@ import { Fuel, Users, Gauge, ArrowRight, MapPin, ShieldCheck, Star, CarFront, Se
 import { supabase } from '@/lib/supabase';
 import type { Car } from '@/lib/type';
 
-// Extended type interface to handle interior photos
+// Extended type interface to handle interior photos & total availability
 interface CarWithInterior extends Car {
   interior_images?: string[]; // Array of interior photo URLs
+  total_available?: number;   // Inventory count from Supabase
 }
 
 const CATEGORIES = ['All', 'Sedan', 'SUV', 'Luxury', 'Buses'];
@@ -40,24 +41,6 @@ export default function ShowroomPage() {
     }
     fetchCars();
   }, []);
-  useEffect(() => {
-  async function fetchCars() {
-    try {
-      const { data, error } = await supabase.from('cars').select('*');
-      if (error) throw error;
-      
-      // LOG THIS TO YOUR BROWSER CONSOLE (F12 -> Console)
-      console.log('Fetched cars from Supabase:', data);
-      
-      setCars(data || []);
-    } catch (err) {
-      console.error('Error loading cars:', err);
-    } finally {
-      setLoading(false);
-    }
-  }
-  fetchCars();
-}, []);
 
   const availableBrands = ['All', ...new Set(cars.map((car) => car.brand).filter(Boolean))];
 
@@ -133,10 +116,9 @@ export default function ShowroomPage() {
 
             {/* Gallery Viewport */}
             {(() => {
-              // Fallback array if no interior_images exist in DB
               const interiorPhotos = selectedCarForInterior.interior_images && selectedCarForInterior.interior_images.length > 0
                 ? selectedCarForInterior.interior_images
-                : [selectedCarForInterior.image_url]; // Fallback to main image
+                : [selectedCarForInterior.image_url];
 
               return (
                 <div className="space-y-4">
@@ -147,7 +129,6 @@ export default function ShowroomPage() {
                       className="w-full h-full object-cover transition-all duration-500"
                     />
 
-                    {/* Navigation Arrows for multiple photos */}
                     {interiorPhotos.length > 1 && (
                       <>
                         <button
@@ -170,7 +151,6 @@ export default function ShowroomPage() {
                     </span>
                   </div>
 
-                  {/* Thumbnail Row */}
                   {interiorPhotos.length > 1 && (
                     <div className="flex items-center gap-3 overflow-x-auto pb-2">
                       {interiorPhotos.map((imgUrl, idx) => (
@@ -472,77 +452,106 @@ export default function ShowroomPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-            {filteredCars.map((car) => (
-              <div 
-                key={car.id} 
-                className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-5 flex flex-col justify-between transition-all duration-300 hover:border-violet-500/30 hover:shadow-[0_0_30px_rgba(139,92,246,0.1)] group"
-              >
-                <div>
-                  <div className="relative rounded-2xl overflow-hidden mb-4 bg-slate-900 aspect-[16/10]">
-                    <img 
-                      src={car.image_url} 
-                      alt={car.name} 
-                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                    />
-                    <span className="absolute left-4 top-4 rounded-full bg-slate-950/70 border border-white/10 px-3 py-1 text-[11px] font-medium text-slate-300 backdrop-blur-sm">
-                      {car.type}
-                    </span>
+            {filteredCars.map((car) => {
+              // Extract availability (defaulting to 1 if not explicitly set in Supabase DB yet)
+              const count = car.total_available ?? 1;
 
-                    {/* VIEW INTERIOR BUTTON OVERLAY */}
-                    <button
-                      onClick={() => handleOpenInterior(car)}
-                      className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-slate-950/80 border border-white/10 px-3 py-1 text-[11px] font-semibold text-violet-300 hover:bg-violet-600 hover:text-white transition-all backdrop-blur-sm"
-                    >
-                      <Eye size={12} />
-                      View Interior
-                    </button>
-                  </div>
-
-                  <div className="space-y-0.5 mb-4">
-                    <p className="text-xs font-semibold text-violet-400 uppercase tracking-wider">{car.brand}</p>
-                    <h3 className="text-xl font-bold text-white tracking-tight">{car.name}</h3>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 py-3 px-1 rounded-xl bg-slate-950/40 border border-white/5 text-[11px] text-slate-400 mb-6">
-                    <span className="flex items-center justify-center gap-1">
-                      <Gauge size={12} className="text-slate-500" /> {car.transmission}
-                    </span>
-                    <span className="flex items-center justify-center gap-1 border-x border-white/5">
-                      <Fuel size={12} className="text-slate-500" /> {car.fuel_type}
-                    </span>
-                    <span className="flex items-center justify-center gap-1">
-                      <Users size={12} className="text-slate-500" /> {car.seats} Seats
-                    </span>
-                  </div>
-                </div>
-
-                <div className="flex items-center justify-between pt-3 border-t border-white/5">
+              return (
+                <div 
+                  key={car.id} 
+                  className="rounded-3xl border border-white/10 bg-white/5 backdrop-blur-md p-5 flex flex-col justify-between transition-all duration-300 hover:border-violet-500/30 hover:shadow-[0_0_30px_rgba(139,92,246,0.1)] group"
+                >
                   <div>
-                    <span className="text-[10px] text-slate-500 uppercase block tracking-wider">Rate</span>
-                    <p className="text-lg font-extrabold text-white">
-                      GH₵ {car.price_per_day}<span className="text-xs font-normal text-slate-400">/day</span>
-                    </p>
+                    <div className="relative rounded-2xl overflow-hidden mb-4 bg-slate-900 aspect-[16/10]">
+                      <img 
+                        src={car.image_url} 
+                        alt={car.name} 
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
+                      <span className="absolute left-4 top-4 rounded-full bg-slate-950/70 border border-white/10 px-3 py-1 text-[11px] font-medium text-slate-300 backdrop-blur-sm">
+                        {car.type}
+                      </span>
+
+                      {/* VIEW INTERIOR BUTTON OVERLAY */}
+                      <button
+                        onClick={() => handleOpenInterior(car)}
+                        className="absolute right-4 top-4 flex items-center gap-1.5 rounded-full bg-slate-950/80 border border-white/10 px-3 py-1 text-[11px] font-semibold text-violet-300 hover:bg-violet-600 hover:text-white transition-all backdrop-blur-sm"
+                      >
+                        <Eye size={12} />
+                        View Interior
+                      </button>
+                    </div>
+
+                    {/* --- CODE #2: DYNAMIC REMAINING CARS BADGE --- */}
+                    <div className="space-y-0.5 mb-4">
+                      <div className="flex justify-between items-center">
+                        <p className="text-xs font-semibold text-violet-400 uppercase tracking-wider">{car.brand}</p>
+                        
+                        {count > 0 ? (
+                          <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+                            {count} {count === 1 ? 'car' : 'cars'} left
+                          </span>
+                        ) : (
+                          <span className="text-[10px] font-semibold px-2.5 py-0.5 rounded-full bg-rose-500/10 text-rose-400 border border-rose-500/20">
+                            Car Not Available
+                          </span>
+                        )}
+                      </div>
+                      <h3 className="text-xl font-bold text-white tracking-tight">{car.name}</h3>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2 py-3 px-1 rounded-xl bg-slate-950/40 border border-white/5 text-[11px] text-slate-400 mb-6">
+                      <span className="flex items-center justify-center gap-1">
+                        <Gauge size={12} className="text-slate-500" /> {car.transmission}
+                      </span>
+                      <span className="flex items-center justify-center gap-1 border-x border-white/5">
+                        <Fuel size={12} className="text-slate-500" /> {car.fuel_type}
+                      </span>
+                      <span className="flex items-center justify-center gap-1">
+                        <Users size={12} className="text-slate-500" /> {car.seats} Seats
+                      </span>
+                    </div>
                   </div>
 
-                  <div className="flex items-center gap-2">
-                    <button
-                      onClick={() => handleOpenInterior(car)}
-                      className="p-2.5 rounded-xl border border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
-                      title="See interior photos"
-                    >
-                      <Eye size={16} />
-                    </button>
-                    <Link 
-                      href={`/cars/${car.id}`}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-950 px-4 py-2.5 text-xs font-bold transition-all duration-300 hover:bg-violet-500 hover:text-white hover:shadow-md hover:shadow-violet-500/20"
-                    >
-                      Book Now
-                      <ArrowRight size={14} />
-                    </Link>
+                  <div className="flex items-center justify-between pt-3 border-t border-white/5">
+                    <div>
+                      <span className="text-[10px] text-slate-500 uppercase block tracking-wider">Rate</span>
+                      <p className="text-lg font-extrabold text-white">
+                        GH₵ {car.price_per_day}<span className="text-xs font-normal text-slate-400">/day</span>
+                      </p>
+                    </div>
+
+                    {/* --- CODE #2: DYNAMIC BOOK BUTTON / DISABLED STATE --- */}
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => handleOpenInterior(car)}
+                        className="p-2.5 rounded-xl border border-white/10 bg-white/5 text-slate-300 hover:text-white hover:bg-white/10 transition-colors"
+                        title="See interior photos"
+                      >
+                        <Eye size={16} />
+                      </button>
+                      
+                      {count > 0 ? (
+                        <Link 
+                          href={`/cars/${car.id}`}
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-white text-slate-950 px-4 py-2.5 text-xs font-bold transition-all duration-300 hover:bg-violet-500 hover:text-white hover:shadow-md hover:shadow-violet-500/20"
+                        >
+                          Book Now
+                          <ArrowRight size={14} />
+                        </Link>
+                      ) : (
+                        <button 
+                          disabled
+                          className="inline-flex items-center gap-1.5 rounded-xl bg-slate-800 text-slate-500 px-4 py-2.5 text-xs font-bold cursor-not-allowed border border-white/5"
+                        >
+                          Unavailable
+                        </button>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
 
