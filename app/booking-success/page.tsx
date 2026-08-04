@@ -4,6 +4,8 @@ import { Suspense } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { CheckCircle2, Home, Car } from 'lucide-react';
 
+export const dynamic = 'force-dynamic';
+
 function BookingSuccessContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
